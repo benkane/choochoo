@@ -5,6 +5,8 @@ import {
   ReleaseStage,
 } from "../../engine/game/map_settings";
 import { map } from "./grid";
+import { BarbadosRoundEngine } from "./rounds";
+import { BarbadosStarter } from "./starter";
 
 export class BarbadosMapSettings implements MapSettings {
   readonly key = GameKey.BARBADOS;
@@ -17,6 +19,6 @@ export class BarbadosMapSettings implements MapSettings {
   readonly stage = ReleaseStage.BETA;
 
   getOverrides() {
-    return [];
+    return [BarbadosRoundEngine, BarbadosStarter];
   }
 }
