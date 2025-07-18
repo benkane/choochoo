@@ -30,6 +30,7 @@ const EmptyVariantConfig = z.object({
     GameKey.SOUL_TRAIN,
     GameKey.ST_LUCIA,
     GameKey.CHESAPEAKE_AND_OHIO,
+    GameKey.BARBADOS
   ]),
 });
 type EmptyVariantConfig = z.infer<typeof EmptyVariantConfig>;

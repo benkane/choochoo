@@ -31,6 +31,7 @@ export enum GameKey {
   JAMAICA = "jamaica",
   HEAVY_CARDBOARD = "heavy-cardboard",
   CHESAPEAKE_AND_OHIO = "chesapeake-and-ohio",
+  BARBADOS = "barbados",
 }
 
 export const GameKeyZod = z.nativeEnum(GameKey);
