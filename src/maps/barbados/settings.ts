@@ -4,8 +4,13 @@ import {
   MapSettings,
   ReleaseStage,
 } from "../../engine/game/map_settings";
+import { BarbadosAllowedActions } from "./allowed_actions";
+import { BarbadosGoodsGrowthPhase } from "./goods_growth";
 import { map } from "./grid";
+import { BarbadosPlayerHelper } from "./player";
 import { BarbadosRoundEngine } from "./rounds";
+import { BarbadosSelectAction } from "./select_action";
+import { BarbadosShareHelper, BarbadosTakeSharesAction } from "./shares";
 import { BarbadosStarter } from "./starter";
 
 export class BarbadosMapSettings implements MapSettings {
@@ -19,6 +24,15 @@ export class BarbadosMapSettings implements MapSettings {
   readonly stage = ReleaseStage.BETA;
 
   getOverrides() {
-    return [BarbadosRoundEngine, BarbadosStarter];
+    return [
+      BarbadosRoundEngine,
+      BarbadosStarter,
+      BarbadosAllowedActions,
+      BarbadosSelectAction,
+      BarbadosGoodsGrowthPhase,
+      BarbadosShareHelper,
+      BarbadosTakeSharesAction,
+      BarbadosPlayerHelper,
+    ];
   }
 }
