@@ -30,7 +30,6 @@ const EmptyVariantConfig = z.object({
     GameKey.SOUL_TRAIN,
     GameKey.ST_LUCIA,
     GameKey.CHESAPEAKE_AND_OHIO,
-    GameKey.BARBADOS
   ]),
 });
 type EmptyVariantConfig = z.infer<typeof EmptyVariantConfig>;
@@ -53,10 +52,17 @@ export const CyprusVariantConfig = z.object({
 });
 export type CyprusVariantConfig = z.infer<typeof CyprusVariantConfig>;
 
+export const BarbadosVariantConfig = z.object({
+  gameKey: z.literal(GameKey.BARBADOS),
+  easyVariant: z.boolean(),
+});
+export type BarbadosVariantConfig = z.infer<typeof BarbadosVariantConfig>;
+
 export const VariantConfig = z.discriminatedUnion("gameKey", [
   EmptyVariantConfig,
   IrelandVariantConfig,
   ReversteamVariantConfig,
   CyprusVariantConfig,
+  BarbadosVariantConfig,
 ]);
 export type VariantConfig = z.infer<typeof VariantConfig>;
