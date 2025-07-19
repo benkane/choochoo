@@ -3,34 +3,20 @@ import { PlayerData } from "../../engine/state/player";
 
 export class BarbadosPlayerHelper extends PlayerHelper {
   getScore(player: PlayerData): Score {
-    // Barbados scoring: money left over after buying back shares at $5 each
-    const sharesBuybackCost = player.shares * 5;
-    const moneyLeftOver = player.money - sharesBuybackCost;
-    
-    // If they can't afford to buy back shares, they lose (score = 0)
-    if (moneyLeftOver < 0) {
-      return [0];
-    }
-    
-    return [moneyLeftOver];
+    return [this.calculateScore(player), 0];
   }
 
   protected soloGoalScore(): Score {
-    // Solo goal: have at least $1 left over after buying back all shares
-    // This represents the minimum viable score to "win"
-    return [1];
+    // Solo goal: Buy back all shares. A score of zero is still a win
+    return [0];
   }
 
   protected calculateScore(player: PlayerData): number {
     // Calculate the raw score (money left over) for internal use
     const sharesBuybackCost = player.shares * 5;
     const moneyLeftOver = player.money - sharesBuybackCost;
-    
-    // If they can't afford to buy back shares, they lose (score = 0)
-    if (moneyLeftOver < 0) {
-      return 0;
-    }
-    
+
+    // May be negative if player can't afford to buy back all shares
     return moneyLeftOver;
   }
 }
