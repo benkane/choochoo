@@ -1,6 +1,6 @@
 import { GameKey } from "../../api/game_key";
 import {
-  KAOSKODY,
+  PASTA,
   MapSettings,
   ReleaseStage,
 } from "../../engine/game/map_settings";
@@ -17,7 +17,7 @@ export class BarbadosMapSettings implements MapSettings {
   readonly key = GameKey.BARBADOS;
   readonly name = "Barbados";
   readonly designer = "Ted Alspach";
-  readonly implementerId = KAOSKODY;
+  readonly implementerId = PASTA;
   readonly minPlayers = 1;
   readonly maxPlayers = 1;
   readonly startingGrid = map;

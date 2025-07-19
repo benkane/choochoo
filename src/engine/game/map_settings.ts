@@ -41,6 +41,7 @@ export enum Rotation {
 export const KAOSKODY = 1;
 export const JACK = 17;
 export const GRIMIKU = 99;
+export const PASTA = 190;
 
 export interface MapSettings {
   readonly key: GameKey;
