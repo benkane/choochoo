@@ -115,7 +115,7 @@ function SharesStat({ players }: RowProps) {
   );
 }
 
-function TrackStat({ players }: RowProps) {
+export function TrackStat({ players }: RowProps) {
   const playerHelper = useInjected(PlayerHelper);
   return (
     <tr>
