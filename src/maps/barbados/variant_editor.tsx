@@ -22,7 +22,7 @@ export function BarbadosVariantEditor({
   return (
     <FormCheckbox
       toggle
-      label="Easy Variant (2 cubes per city instead of 1)"
+      label="Easy Variant (start with two cubes per city instead of one)"
       checked={config.easyVariant}
       disabled={isPending}
       onChange={setConfigInternal}
