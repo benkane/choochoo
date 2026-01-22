@@ -7,12 +7,12 @@ import { injectGrid } from "../game/state";
 import { City } from "../map/city";
 import { Land } from "../map/location";
 import { TOWN, Track } from "../map/track";
-import { goodToString } from "../state/good";
+import { Good, goodToString } from "../state/good";
 import { OwnedInterCityConnection } from "../state/inter_city_connection";
 import { PlayerColor, playerColorToString, PlayerData } from "../state/player";
 import { allDirections } from "../state/tile";
 import { MoveHelper } from "./helper";
-import { MoveData } from "./move";
+import { MoveData, Path } from "./move";
 
 export class MoveValidator {
   protected readonly grid = injectGrid();
@@ -40,6 +40,102 @@ export class MoveValidator {
     });
   }
 
+  /** Returns true if the path ends at a valid delivery city for this good. */
+  isValidEnd(action: MoveData): boolean {
+    if (action.path.length === 0) return false;
+    const endingLocation = this.grid().get(peek(action.path).endingStop);
+    if (!(endingLocation instanceof City)) return false;
+    return this.moveHelper.canDeliverTo(endingLocation, action.good);
+  }
+
+  /** Checks if a good exists at the starting city. Call once at start of search. */
+  isValidStart(startingCity: Coordinates, good: Good): boolean {
+    const location = this.grid().get(startingCity);
+    return location != null && location.getGoods().includes(good);
+  }
+
+  /**
+   * Checks if adding a new step to an existing valid path is allowed.
+   * Assumes the path up to (but not including) the new step has already been validated.
+   * @param player The player making the move
+   * @param good The good being moved
+   * @param fromCoordinates Where we're moving from
+   * @param newStep The step being added
+   * @param newPathLength The length of the path after adding this step
+   * @param visitedCities Set of city coordinates already visited (for duplicate detection)
+   * @param routeCache Cache of routes from each coordinate
+   * @param isFinalStep Whether this is intended to be the final step (must end at delivery city)
+   */
+  canAddStep(
+    player: PlayerData,
+    good: Good,
+    fromCoordinates: Coordinates,
+    newStep: Path,
+    newPathLength: number,
+    visitedCities: Set<Coordinates>,
+    routeCache: Map<Coordinates, RouteInfo[]>,
+    isFinalStep: boolean,
+  ): boolean {
+    // Check locomotive limit
+    if (newPathLength > this.moveHelper.getLocomotive(player)) {
+      return false;
+    }
+
+    // Check for duplicate coordinates
+    if (visitedCities.has(newStep.endingStop)) {
+      return false;
+    }
+
+    // Check if cities are the "same city" (multi-hex cities)
+    const newLocation = this.grid().get(newStep.endingStop);
+    if (newLocation instanceof City) {
+      for (const visited of visitedCities) {
+        const visitedLocation = this.grid().get(visited);
+        if (
+          visitedLocation instanceof City &&
+          newLocation.isSameCity(visitedLocation)
+        ) {
+          return false;
+        }
+      }
+    }
+
+    // Check route exists with correct owner
+    const routes =
+      routeCache.get(fromCoordinates) ??
+      this.findRoutesFromLocation(fromCoordinates);
+    if (!routeCache.has(fromCoordinates)) {
+      routeCache.set(fromCoordinates, routes);
+    }
+
+    const matchingRoute = routes.find((r) => {
+      const destMatch =
+        newLocation instanceof City
+          ? newLocation.isSameCity(this.grid().get(r.destination))
+          : newStep.endingStop === r.destination;
+      return destMatch && r.owner === newStep.owner;
+    });
+
+    if (!matchingRoute) {
+      return false;
+    }
+
+    // If final step, must deliver to appropriate city
+    if (isFinalStep) {
+      if (!(newLocation instanceof City)) return false;
+      return this.moveHelper.canDeliverTo(newLocation, good);
+    }
+
+    // If not final step, must be a passable location (city we can pass through, or town)
+    if (newLocation instanceof City) {
+      return this.moveHelper.canMoveThrough(newLocation, good);
+    }
+    if (newLocation instanceof Land && newLocation.hasTown()) {
+      return true;
+    }
+    return false;
+  }
+
   validatePartial(player: PlayerData, action: MoveData): void {
     const grid = this.grid();
     if (!this.moveHelper.isWithinLocomotive(player, action)) {
@@ -55,28 +151,34 @@ export class MoveValidator {
       `${goodToString(action.good)} good not found at the indicated location`,
     );
 
-    // Cannot visit the same stop twice
-    const allCoordinates = [action.startingCity].concat(
-      [...action.path.values()].map((v) => v.endingStop),
-    );
-    for (const [index, oneCoordinate] of allCoordinates.entries()) {
-      const oneCity = this.grid().get(oneCoordinate);
-      for (let i = index + 1; i < allCoordinates.length; i++) {
-        const twoCity = this.grid().get(allCoordinates[i]);
-        if (oneCity instanceof City && twoCity instanceof City) {
-          assert(!oneCity.isSameCity(twoCity), {
+    // Cannot visit the same stop twice - use Set for O(n) instead of O(n²)
+    const visitedCoordinates = new Set<Coordinates>([action.startingCity]);
+    const visitedCities: City[] = [];
+    const startingLocation = grid.get(action.startingCity);
+    if (startingLocation instanceof City) {
+      visitedCities.push(startingLocation);
+    }
+
+    for (const step of action.path) {
+      assert(!visitedCoordinates.has(step.endingStop), {
+        invalidInput: "cannot stop at the same city twice",
+      });
+      visitedCoordinates.add(step.endingStop);
+
+      const location = grid.get(step.endingStop);
+      if (location instanceof City) {
+        for (const visited of visitedCities) {
+          assert(!location.isSameCity(visited), {
             invalidInput: "Cannot visit the same city twice",
           });
         }
+        visitedCities.push(location);
       }
     }
-    assert(allCoordinates.length === new Set(allCoordinates).size, {
-      invalidInput: "cannot stop at the same city twice",
-    });
 
     // Validate that the route passes through cities and towns
-    for (const step of action.path.slice(0, action.path.length - 1)) {
-      const location = grid.get(step.endingStop);
+    for (let i = 0; i < action.path.length - 1; i++) {
+      const location = grid.get(action.path[i].endingStop);
       if (
         !(location instanceof City) &&
         !(location instanceof Land && location.hasTown())
@@ -98,13 +200,11 @@ export class MoveValidator {
     // Validate that the route is valid
     let fromCity: City | Land = startingCity;
     for (const step of action.path) {
-      const routes = [
-        ...this.findRoutesToLocation(
-          player,
-          fromCity.coordinates,
-          step.endingStop,
-        ),
-      ];
+      const routes = this.findRoutesToLocation(
+        player,
+        fromCity.coordinates,
+        step.endingStop,
+      );
 
       assert(routes.length > 0, {
         invalidInput: `no routes found between ${this.grid().displayName(fromCity.coordinates)} and ${this.grid().displayName(step.endingStop)}`,

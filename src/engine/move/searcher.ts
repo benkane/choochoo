@@ -1,10 +1,9 @@
 import { Coordinates } from "../../utils/coordinates";
-import { InvalidInputError } from "../../utils/error";
-import { peek } from "../../utils/functions";
 import { inject } from "../framework/execution_context";
 import { injectGrid } from "../game/state";
+import { Good } from "../state/good";
 import { PlayerData } from "../state/player";
-import { MoveData } from "./move";
+import { MoveData, Path } from "./move";
 import { MoveValidator, RouteInfo } from "./validator";
 
 export class MoveSearcher {
@@ -13,74 +12,104 @@ export class MoveSearcher {
 
   findAllRoutes(player: PlayerData): MoveData[] {
     const allRoutes: MoveData[] = [];
-    const cache = new Map<Coordinates, RouteInfo[]>();
+    const routeCache = new Map<Coordinates, RouteInfo[]>();
     for (const [coordinates, space] of this.grid().entries()) {
       for (const good of space.getGoods()) {
-        const partialPath: MoveData = {
-          path: [],
-          startingCity: coordinates,
+        if (!this.validator.isValidStart(coordinates, good)) {
+          continue;
+        }
+        const visitedCities = new Set<Coordinates>([coordinates]);
+        this.findRoutesRecursive(
+          player,
           good,
-        };
-        allRoutes.push(
-          ...this.findAllRoutesForGood(cache, player, partialPath),
+          coordinates,
+          coordinates,
+          [],
+          visitedCities,
+          routeCache,
+          allRoutes,
         );
       }
     }
     return allRoutes;
   }
 
-  private findAllRoutesForGood(
-    cache: Map<Coordinates, RouteInfo[]>,
+  private findRoutesRecursive(
     player: PlayerData,
-    partialPath: MoveData,
-  ): MoveData[] {
-    const endErrorMessage = this.getErrorMessage(() =>
-      this.validator.validateEnd(partialPath),
-    );
-
-    const partialErrorMessage = this.getErrorMessage(() =>
-      this.validator.validatePartial(player, partialPath),
-    );
-
-    if (endErrorMessage == null && partialErrorMessage == null) {
-      return [partialPath];
+    good: Good,
+    startingCity: Coordinates,
+    fromCoordinates: Coordinates,
+    currentPath: Path[],
+    visitedCities: Set<Coordinates>,
+    routeCache: Map<Coordinates, RouteInfo[]>,
+    results: MoveData[],
+  ): void {
+    // Get all routes from current location
+    let routes = routeCache.get(fromCoordinates);
+    if (routes == null) {
+      routes = this.validator.findRoutesFromLocation(fromCoordinates);
+      routeCache.set(fromCoordinates, routes);
     }
 
-    if (partialErrorMessage != null) {
-      return [];
-    }
-
-    const fromCoordinates =
-      partialPath.path.length > 0
-        ? peek(partialPath.path).endingStop
-        : partialPath.startingCity;
-    const routes =
-      cache.get(fromCoordinates) ||
-      this.validator.findRoutesFromLocation(fromCoordinates);
-    cache.set(fromCoordinates, routes);
-    return routes.flatMap((route) => {
-      const newPath: MoveData = {
-        ...partialPath,
-        path: partialPath.path.concat([
-          {
-            endingStop: route.destination,
-            owner: route.owner,
-          },
-        ]),
+    for (const route of routes) {
+      const newStep: Path = {
+        endingStop: route.destination,
+        owner: route.owner,
       };
-      return this.findAllRoutesForGood(cache, player, newPath);
-    });
-  }
+      const newPathLength = currentPath.length + 1;
 
-  private getErrorMessage(fn: () => void): string | undefined {
-    try {
-      fn();
-    } catch (e) {
-      if (e instanceof InvalidInputError) {
-        return e.message;
+      // Check if this could be a valid final step (delivery)
+      const canDeliver = this.validator.canAddStep(
+        player,
+        good,
+        fromCoordinates,
+        newStep,
+        newPathLength,
+        visitedCities,
+        routeCache,
+        true,
+      );
+
+      if (canDeliver) {
+        // Found a valid complete route
+        results.push({
+          path: [...currentPath, newStep],
+          startingCity,
+          good,
+        });
+        // Don't continue searching from delivery cities
+        continue;
       }
-      throw e;
+
+      // Check if we can pass through this location
+      const canPassThrough = this.validator.canAddStep(
+        player,
+        good,
+        fromCoordinates,
+        newStep,
+        newPathLength,
+        visitedCities,
+        routeCache,
+        false,
+      );
+
+      if (canPassThrough) {
+        // Add to visited and recurse
+        visitedCities.add(route.destination);
+        const newPath = [...currentPath, newStep];
+        this.findRoutesRecursive(
+          player,
+          good,
+          startingCity,
+          route.destination,
+          newPath,
+          visitedCities,
+          routeCache,
+          results,
+        );
+        // Remove from visited for other branches
+        visitedCities.delete(route.destination);
+      }
     }
-    return undefined;
   }
 }
